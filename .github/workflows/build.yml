@@ -1,0 +1,76 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  # Fast checks (lint/check/test/frontend build) run inside the same Linux
+  # container image used locally via `npm run pipeline:docker`, so pipeline
+  # failures reproduce identically between a dev machine and CI.
+  check:
+    name: Check, lint & test (container parity)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build CI-parity image
+        run: docker build -t test-app-ci -f docker/Dockerfile .
+      - name: Run checks in container
+        run: docker run --rm -v ${{ github.workspace }}:/workspace -w /workspace test-app-ci ./docker/run-checks.sh
+
+  # The actual installable Windows artifact still needs a native Windows
+  # runner - Docker can't reliably cross-produce a Tauri Windows GUI build.
+  build-windows:
+    name: Build Windows artifact
+    needs: check
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - name: npm ci
+        run: npm ci
+      - name: Stage ffmpeg sidecar binary
+        shell: pwsh
+        run: |
+          $dest = "src-tauri/binaries/ffmpeg-x86_64-pc-windows-msvc.exe"
+          Invoke-WebRequest -Uri "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile ffmpeg.zip
+          Expand-Archive -Path ffmpeg.zip -DestinationPath ffmpeg-extracted
+          $exe = Get-ChildItem -Path ffmpeg-extracted -Filter ffmpeg.exe -Recurse | Select-Object -First 1
+          Copy-Item $exe.FullName $dest -Force
+      - name: tauri build
+        run: npm run tauri build
+      # ort's `copy-dylibs` feature stages redistributable dylibs next to
+      # target/release/*.exe for `cargo build`/`cargo run`, but does not
+      # sweep them into the NSIS/MSI bundle produced by `tauri build`. This
+      # copies whatever landed next to the compiled binary into the bundle
+      # output directories as a stopgap.
+      #
+      # With the `directml` feature, `ort` statically links ONNX Runtime
+      # itself into the exe (confirmed against a real build: no
+      # onnxruntime*.dll is produced at all) - DirectML.dll is the only
+      # redistributable actually needed. Still check for onnxruntime*.dll too
+      # in case a future `ort` version/config switches back to dynamic
+      # linking.
+      - name: Stage DirectML/ONNX Runtime DLLs alongside bundled installers
+        shell: pwsh
+        run: |
+          $dlls = Get-ChildItem -Path "src-tauri/target/release" -Filter "DirectML*.dll" -ErrorAction SilentlyContinue
+          $dlls += Get-ChildItem -Path "src-tauri/target/release" -Filter "onnxruntime*.dll" -ErrorAction SilentlyContinue
+          if ($dlls) {
+            Get-ChildItem -Path "src-tauri/target/release/bundle" -Directory -Recurse | ForEach-Object {
+              foreach ($dll in $dlls) {
+                Copy-Item $dll.FullName $_.FullName -Force -ErrorAction SilentlyContinue
+              }
+            }
+          } else {
+            Write-Warning "No DirectML*.dll or onnxruntime*.dll found next to the compiled binary; DirectML inference may not work in the packaged installer."
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-build
+          path: src-tauri/target/release/bundle

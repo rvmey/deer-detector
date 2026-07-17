@@ -1,0 +1,20 @@
+services:
+  ci-check:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    volumes:
+      - .:/workspace
+      # node_modules and the cargo target dir contain platform-specific
+      # native binaries (e.g. esbuild, compiled .rlib/.exe objects). Bind-
+      # mounting the host's Windows-built versions into a Linux container
+      # (or vice versa) breaks the next native build on either side, so
+      # they get their own named volumes instead of following the bind mount.
+      - node_modules:/workspace/node_modules
+      - cargo_target:/workspace/src-tauri/target
+    working_dir: /workspace
+    command: ["./docker/run-checks.sh"]
+
+volumes:
+  node_modules:
+  cargo_target:

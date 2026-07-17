@@ -1,0 +1,33 @@
+{
+  "name": "deer-sentry",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "tauri": "tauri",
+    "test": "vitest run",
+    "doctor": "powershell -ExecutionPolicy Bypass -File scripts/doctor.ps1",
+    "pipeline": "powershell -ExecutionPolicy Bypass -File scripts/pipeline.ps1",
+    "pipeline:fast": "powershell -ExecutionPolicy Bypass -File scripts/pipeline.ps1 -SkipBuild",
+    "pipeline:docker": "powershell -ExecutionPolicy Bypass -File scripts/docker-check.ps1",
+    "rtsp:start": "powershell -ExecutionPolicy Bypass -File scripts/rtsp-test-server.ps1 start",
+    "rtsp:stop": "powershell -ExecutionPolicy Bypass -File scripts/rtsp-test-server.ps1 stop",
+    "rtsp:status": "powershell -ExecutionPolicy Bypass -File scripts/rtsp-test-server.ps1 status"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2",
+    "@tauri-apps/plugin-opener": "^2",
+    "@tauri-apps/plugin-shell": "^2",
+    "@tauri-apps/plugin-dialog": "^2"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2",
+    "vite": "^6.0.3",
+    "typescript": "~5.6.2",
+    "vitest": "^3.0.0",
+    "jsdom": "^25.0.0"
+  }
+}

@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="/src/styles.css" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Deer Sentry</title>
+    <script type="module" src="/src/main.ts" defer></script>
+  </head>
+
+  <body>
+    <div class="app">
+      <nav class="nav">
+        <h1>Deer Sentry</h1>
+        <button type="button" data-nav="live" class="nav-btn active">Live RTSP</button>
+        <button type="button" data-nav="test" class="nav-btn">Test Image/Video</button>
+        <button type="button" data-nav="settings" class="nav-btn">Settings</button>
+      </nav>
+
+      <main class="content">
+        <section data-section="live" class="panel">
+          <div class="controls">
+            <button type="button" id="live-start">Start</button>
+            <button type="button" id="live-stop" disabled>Stop</button>
+            <span id="live-status" class="status">Idle</span>
+          </div>
+          <div class="video-area">
+            <canvas id="live-canvas" width="960" height="540"></canvas>
+          </div>
+          <div class="log-panel">
+            <h2>Detection log</h2>
+            <div id="live-log" class="log"></div>
+          </div>
+        </section>
+
+        <section data-section="test" class="panel" hidden>
+          <div class="controls">
+            <button type="button" id="test-pick-file">Choose image or video...</button>
+            <button type="button" id="test-stop" disabled>Stop</button>
+            <span id="test-status" class="status">Drop a .jpg, .png, or .mp4 file below, or use the button</span>
+          </div>
+          <div id="test-drop-zone" class="video-area drop-zone">
+            <canvas id="test-canvas" width="960" height="540"></canvas>
+          </div>
+          <div class="log-panel">
+            <h2>Detections</h2>
+            <div id="test-results" class="log"></div>
+          </div>
+        </section>
+
+        <section data-section="settings" class="panel" hidden>
+          <form class="settings-form" onsubmit="return false">
+            <label>
+              Model path (.onnx)
+              <div class="row">
+                <input id="model-path" placeholder="C:\models\deer.onnx" />
+                <button type="button" id="browse-model">Browse...</button>
+              </div>
+            </label>
+
+            <fieldset class="onvif-section">
+              <legend>ONVIF camera (optional)</legend>
+              <div class="row">
+                <button type="button" id="onvif-scan">Scan network</button>
+                <span id="onvif-scan-status" class="status"></span>
+              </div>
+              <select id="onvif-discovered" size="4"></select>
+
+              <div class="row">
+                <label>
+                  Host / IP
+                  <input id="onvif-host" placeholder="192.168.1.50" />
+                </label>
+                <label>
+                  Port
+                  <input id="onvif-port" type="number" value="80" />
+                </label>
+              </div>
+              <div class="row">
+                <label>
+                  Username
+                  <input id="onvif-username" />
+                </label>
+                <label>
+                  Password
+                  <input id="onvif-password" type="password" />
+                </label>
+              </div>
+              <div class="row">
+                <button type="button" id="onvif-connect">Connect / list profiles</button>
+              </div>
+              <select id="onvif-profiles" size="3" hidden></select>
+              <div class="row">
+                <button type="button" id="onvif-use-stream" hidden>Use this stream</button>
+                <span id="onvif-status" class="status"></span>
+              </div>
+            </fieldset>
+
+            <label>
+              RTSP URL
+              <input id="rtsp-url" placeholder="rtsp://camera.local/stream" />
+            </label>
+
+            <label>
+              Target classes (leave empty to alert on any detected class)
+              <select id="target-classes" multiple size="4"></select>
+            </label>
+
+            <div class="row">
+              <label>
+                <span class="label-with-help">
+                  Confidence threshold
+                  <span
+                    class="help-icon"
+                    tabindex="0"
+                    title="The minimum confidence score (0-1) the model must assign a detection before it's kept. Lower values surface more detections but increase false positives (things mistaken for the target class). Higher values reduce false positives but risk missing real animals the model is less sure about."
+                    >?</span
+                  >
+                </span>
+                <input id="confidence-threshold" type="number" step="0.05" min="0" max="1" />
+              </label>
+              <label>
+                <span class="label-with-help">
+                  IoU threshold (NMS)
+                  <span
+                    class="help-icon"
+                    tabindex="0"
+                    title="Intersection-over-Union threshold used for Non-Maximum Suppression. When two detected boxes of the same class overlap more than this fraction, the weaker one is discarded as a duplicate. Lower values merge overlapping boxes more aggressively (fewer duplicates, but close-together animals may be collapsed into one box). Higher values keep more overlapping boxes (less merging, but the same animal may be reported more than once)."
+                    >?</span
+                  >
+                </span>
+                <input id="iou-threshold" type="number" step="0.05" min="0" max="1" />
+              </label>
+              <label>
+                <span class="label-with-help">
+                  Model input size
+                  <span
+                    class="help-icon"
+                    tabindex="0"
+                    title="The width/height (in pixels) that video frames are resized to before being fed into the model, e.g. 640 for a 640x640 input. Must match what the model was exported/trained for. Larger sizes can detect smaller/farther-away animals more reliably but run slower per frame; smaller sizes run faster but may miss small or distant detections."
+                    >?</span
+                  >
+                </span>
+                <input id="model-input-size" type="number" step="32" min="32" />
+              </label>
+            </div>
+
+            <div class="row">
+              <label>
+                <span class="label-with-help">
+                  Cooldown (seconds)
+                  <span
+                    class="help-icon"
+                    tabindex="0"
+                    title="The minimum time to wait after a trigger fires before it can fire again, even if the target class keeps being detected. Prevents the trigger command from running repeatedly for what is effectively the same ongoing sighting. Lower values re-trigger sooner for new events; higher values reduce repeat notifications but delay alerting on a genuinely new sighting during that window."
+                    >?</span
+                  >
+                </span>
+                <input id="cooldown-seconds" type="number" step="1" min="0" />
+              </label>
+              <label>
+                <span class="label-with-help">
+                  Analysis FPS
+                  <span
+                    class="help-icon"
+                    tabindex="0"
+                    title="How many frames per second are pulled from the video stream and run through the model, independent of the camera's own frame rate. Higher values catch fast-moving animals sooner and reduce the chance of missing a brief appearance, but use more CPU/GPU. Lower values are cheaper to run but may take longer to notice something moving through the frame."
+                    >?</span
+                  >
+                </span>
+                <input id="analysis-fps" type="number" step="1" min="1" />
+              </label>
+            </div>
+
+            <label>
+              Trigger command
+              <input
+                id="trigger-command"
+                placeholder="C:\scripts\notify.bat {class} {confidence} {timestamp} {source}"
+              />
+            </label>
+
+            <div class="row">
+              <button type="button" id="save-settings">Save settings</button>
+              <span id="settings-status" class="status"></span>
+            </div>
+          </form>
+        </section>
+      </main>
+    </div>
+  </body>
+</html>

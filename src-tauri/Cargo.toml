@@ -1,0 +1,48 @@
+[package]
+name = "deer-sentry"
+version = "0.1.0"
+description = "Detects deer in an RTSP stream using a YOLO/ONNX model and runs a command on detection"
+authors = ["you"]
+edition = "2021"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+# The `_lib` suffix may seem redundant but it is necessary
+# to make the lib name unique and wouldn't conflict with the bin name.
+# This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
+name = "deer_sentry_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+tauri-plugin-shell = "2"
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ort = { version = "2.0.0-rc.12", features = ["directml", "ndarray"] }
+ndarray = "0.17"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tokio = { version = "1", features = ["rt", "time", "sync", "macros", "net"] }
+# ONVIF (WS-Discovery + SOAP device/media services): device services on a LAN
+# are essentially always http://, so TLS backends are dropped entirely rather
+# than pulling in native-tls/rustls.
+reqwest = { version = "0.12", default-features = false }
+quick-xml = "0.36"
+uuid = { version = "1", features = ["v4"] }
+sha1 = "0.10"
+base64 = "0.22"
+time = { version = "0.3", features = ["formatting"] }
+# Enumerates real local interfaces so WS-Discovery can send its multicast
+# probe out each of them explicitly, instead of trusting the OS's default
+# route pick (which readily selects a disconnected/virtual adapter over the
+# real LAN one on machines with VPN/Docker/WSL/Hyper-V adapters present).
+if-addrs = "0.13"
+socket2 = "0.5"
+
